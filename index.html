@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Oynanabilir reklam örneği</title>
+<meta name="description" content="Mobil oyunlar için oynanabilir reklam (playable ad). Örnek tren bulmacasını telefonunuzda hemen oynayın.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="Oynanabilir reklam örneği">
+<meta property="og:description" content="Mobil oyunlar için oynanabilir reklam. Örnek tren bulmacasını telefonunuzda hemen oynayın.">
+<meta property="og:url" content="https://cihan3633.github.io/oynanabilir-reklam/">
+<meta property="og:image" content="https://cihan3633.github.io/oynanabilir-reklam/onizleme.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1c5068">
+<link rel="icon" href="ikon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://cihan3633.github.io/oynanabilir-reklam/">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap">
+<style>
+/* Renkler oyunun kendisinden: petrol mavisi gökyüzü, şeftali ufuk, kar, turuncu düğme. */
+:root{color-scheme:light dark;--bg:light-dark(#f7fcfc,#0c1a30);--ink:light-dark(#0f3442,#e6f0f7);--soft:light-dark(#3d6170,#a9bfd2);--teal:light-dark(#1c5068,#0a1430);--peach:light-dark(#fcd2ad,#2a2140);--card:light-dark(#fff,#152843);--line:light-dark(#c5dde6,#2a4263);--hot:#d8431a;--hotbg:#ff6236;--sahne:url(gunduz.webp);--gok:#1c5068}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--sahne:url(gece.webp);--gok:#0a1430;--hot:#ff8a64}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--sahne:url(gece.webp);--gok:#0a1430;--hot:#ff8a64}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.55 Nunito,ui-rounded,'Trebuchet MS',system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:900;line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.01em}h2{font-size:clamp(28px,4.4vw,42px)}h3{font-size:20px;line-height:1.25;margin:0;font-weight:900}p{margin:0;max-width:62ch}a{color:inherit}
+.in{max-width:1180px;margin:0 auto;padding:clamp(40px,6vw,76px) max(5vw,18px);display:grid;gap:clamp(22px,3vw,36px)}
+:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--gok) var(--sahne) 62% 100%/auto 640px no-repeat;color:#fff}
+.hero .in{grid-template-columns:1fr;padding-block:clamp(26px,4vw,52px) 34px;justify-items:center;gap:22px}
+.hero h1{font-size:clamp(33px,5.4vw,56px)}
+.soz{display:grid;gap:14px;text-align:center;justify-items:center}
+.soz p{font-size:18px;text-shadow:0 1px 6px rgba(8,34,46,.55);max-width:44ch}
+.dug{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.b{font:900 17px/1 Nunito,ui-rounded,system-ui,sans-serif;border:0;border-radius:99px;min-height:48px;padding:0 clamp(16px,4.4vw,24px);cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;background:#fff;color:#0f3442}
+.b.ana{background:var(--hotbg);color:#25100a;box-shadow:0 4px 0 #a63a1b}
+.sahne{display:grid;gap:14px;justify-items:center;width:min(100%,340px)}
+.tel{width:min(74vw,302px);aspect-ratio:9/18.4;background:#0b1820;border-radius:44px;padding:10px;box-shadow:0 0 0 2px #35505f,0 18px 0 -8px rgba(8,34,46,.32)}
+.tel iframe{width:100%;height:100%;border:0;border-radius:34px;display:block;background:var(--gok)}
+.kapat{display:none}
+.tam{position:fixed;inset:0;z-index:50;width:auto;aspect-ratio:auto;border-radius:0;padding:0;box-shadow:none}
+.tam iframe{border-radius:0}
+.tam+.kapat{display:inline-flex;position:fixed;z-index:51;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+.iz{list-style:none;margin:0;padding:10px 12px;display:flex;justify-content:space-between;gap:4px;width:100%;background:#fff;color:#0f3442;border-radius:18px;font-size:13px;line-height:1.2;font-weight:700}
+.iz li{flex:1;display:grid;justify-items:center;gap:6px;text-align:center}
+.iz li::before{content:"";width:16px;height:16px;border-radius:50%;background:#c9dbe3;transition:background .2s,transform .3s}
+.iz .on::before{background:var(--hotbg);transform:scale(1.25)}
+#not{font-size:15px;font-weight:700;color:#0f3442;background:#ffe9b8;border-radius:14px;padding:8px 14px;text-align:center}
+#not:empty{display:none}
+@media (min-width:680px){.hero{background-size:max(100%,1500px) auto}.hero .in{grid-template-columns:minmax(0,1.25fr) minmax(280px,340px);align-items:start;gap:clamp(20px,5vw,80px)}.soz{text-align:left;justify-items:start;padding-top:clamp(8px,3vw,44px)}.dug{justify-content:flex-start}}
+</style>
+<header class="hero"><div class="in">
+  <div class="soz">
+    <h1>Oyuncu önce reklamda oynasın, sonra indirsin</h1>
+    <p>Mobil oyunlar için oynanabilir reklam hazırlıyorum: her ay 1 yeni reklam ve 3 varyasyon, 25.000 TL + KDV. Bu örneği şimdi oynayabilirsiniz.</p>
+    <div class="dug"><button class="b ana" id="buyut" type="button">Tam ekran oyna</button><a class="b" href="#basla">Nasıl başlanır</a></div>
+  </div>
+  <div class="sahne">
+    <div class="tel" id="tel"><iframe id="oyun" src="ads/snow-line-a.html" title="Snow Line oynanabilir reklam örneği"></iframe></div>
+    <button class="b kapat" id="kucult" type="button">Kapat</button>
+    <ol class="iz" id="iz" aria-label="Oynarken ölçülen adımlar"><li>Dokundu</li><li>1. vagon</li><li>2. vagon</li><li>Kapanış</li><li>Mağaza</li></ol>
+    <div id="not" role="status"></div>
+  </div>
+</div></header>
+
+<style>
+.kart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.kart button{font:inherit;color:inherit;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:22px;padding:0 0 16px;cursor:pointer;display:grid;gap:6px;align-content:start;overflow:hidden}
+.kart img{width:100%;height:auto;aspect-ratio:5/6;object-fit:cover;object-position:50% 38%;display:block;margin-bottom:8px}
+.kart h3,.kart span{padding-inline:14px}
+.kart span{font-size:15px;line-height:1.42;color:var(--soft)}
+.kart [aria-pressed=true]{border-color:var(--hotbg)}
+@media (min-width:820px){.kart{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+<section><div class="in">
+  <div><h2>Her varyasyonda tek şey değişir</h2></div>
+  <p>Böylece kurulumu hangi değişikliğin artırdığını bilirsiniz. Bir karta dokunun, o sürüm telefonda açılsın.</p>
+  <div class="kart" id="kart"></div>
+</div></section>
+
+<style>
+.kural{background:var(--teal);color:#fff}
+.boy{display:grid;gap:8px}
+.boy i{display:block;height:34px;border-radius:12px;background:rgba(255,255,255,.18);overflow:hidden}
+.boy i b{display:block;height:100%;width:.7%;min-width:4px;background:var(--hotbg)}
+.boy div{display:flex;justify-content:space-between;gap:12px;font-weight:700}
+.iki{display:grid;gap:26px}
+.kural ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.kural li{padding-left:34px;position:relative;line-height:1.4}
+.kural li::before{content:"";position:absolute;left:3px;top:3px;width:9px;height:15px;border:solid #ffd23f;border-width:0 4px 4px 0;transform:rotate(42deg)}
+.ag{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ag div{background:rgba(255,255,255,.1);border-radius:14px;padding:10px 14px;line-height:1.3}
+.ag small{display:block;font-size:14px;color:#cfe3ec}
+.kural .k{font-size:15px;color:#cfe3ec}
+@media (min-width:760px){.iki{grid-template-columns:1fr 1fr;gap:56px}}
+</style>
+<section class="kural"><div class="in">
+  <h2>Dosya 36 KB, sınır 5 MB</h2>
+  <div class="boy"><i><b></b></i><div><span>Bu örnek</span><span>AppLovin sınırı</span></div></div>
+  <div class="iki">
+    <ul>
+      <li>İlk dokunuş oyunu oynatır, mağazayı açmaz.</li>
+      <li>Süre ve ses ancak ilk dokunuştan sonra başlar.</li>
+      <li>Dışarıdan görsel, yazı tipi ya da kod çekmez.</li>
+      <li>Dik ve yatay ekranda oynanır.</li>
+      <li>Mağaza düğmesi her ağın kendi komutunu çağırır.</li>
+      <li>AppLovin raporunda başlama, ilerleme, kazanma ve kaybetme adımları ayrı ayrı görünür.</li>
+    </ul>
+    <div class="ag" id="ag"></div>
+  </div>
+  <p class="k">Dört sürüm sekiz ağ için paketlendi ve 32 dosyanın hepsi bu kurallarla taklit ortamda denendi. Ağların kendi önizleme aracından geçiş, ilk işte sizin hesabınızla yapılır. Sizin görselleriniz ve sesleriniz eklenince dosya büyür, sınırın altında kalır. Kurallar: <a href="https://support.applovin.com/en/growth/promoting-your-apps/creatives/best-practices-and-guidelines">AppLovin</a>.</p>
+</div></section>
+
+<style>
+.fiyat{background:var(--peach)}
+.cub{display:grid;gap:16px}
+.cub div{display:grid;gap:5px}
+.cub p{display:flex;justify-content:space-between;gap:14px;font-weight:700;max-width:none}
+.cub p b{font-weight:900;white-space:nowrap;flex:none}
+.cub i{display:block;height:30px;position:relative;border-radius:10px;background:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.09))}
+.cub i::before{content:"";position:absolute;inset-block:0;left:var(--a);width:var(--w);border-radius:10px;background:var(--r)}
+.k{font-size:15px;color:var(--soft)}
+.fiyat .k{color:var(--ink)}
+</style>
+<section class="fiyat"><div class="in">
+  <h2>Ayda dört dosya, 25.000 TL</h2>
+  <div class="cub">
+    <div><p><span>Ajansta tek oynanabilir reklam</span><b>155.000–413.000 TL</b></p><i style="--a:37.5%;--w:62.5%;--r:light-dark(#1c5068,#5d8fb0)"></i></div>
+    <div><p><span>Aylık paket: 1 reklam ve 3 varyasyon</span><b>25.000 TL</b></p><i style="--a:0%;--w:6.05%;--r:#ff6236"></i></div>
+    <div><p><span>İlk iş: 1 reklam, deneme fiyatı</span><b>15.000 TL</b></p><i style="--a:0%;--w:3.63%;--r:#ff6236"></i></div>
+  </div>
+  <p>Pakete sekiz ağın dosyaları, ölçüm adımları, kaynak dosyalar ve bir tur düzeltme dahil. Aylık pakete KDV eklenir. Taahhüt yok, istediğiniz ay bırakırsınız.</p>
+  <p class="k">Ajans fiyatı 3.000–8.000 dolar (<a href="https://appagent.com/blog/what-are-playable-ads/">AppAgent</a>), 26 Aralık 2026 kuruyla TL’ye çevrildi. Oynanabilir reklamların mobil oyun reklam gösterimlerindeki payı 2025 içinde %6,3’ten %13,3’e çıktı: <a href="https://segwise.ai/blog/playable-ad-specs-by-network-2026">Sensor Tower verisi, Segwise</a>.</p>
+</div></section>
+
+<style>
+.adim{list-style:none;margin:0;padding:0;display:grid;gap:14px;counter-reset:a}
+.adim li{counter-increment:a;background:var(--card);border:2px solid var(--line);border-radius:22px;padding:18px 20px 20px;display:grid;gap:6px;align-content:start}
+.adim li::before{content:counter(a);width:40px;height:40px;border-radius:50%;background:#1c5068;color:#fff;font-weight:900;font-size:20px;display:grid;place-items:center;margin-bottom:4px}
+.adim p{color:var(--soft)}
+.soru{display:grid;gap:22px 48px}
+.soru div{display:grid;gap:5px;align-content:start}
+.soru p{color:var(--soft)}
+footer{background:var(--teal);color:#fff}
+footer .in{padding-block:30px 40px;gap:8px}
+footer p{max-width:70ch}footer .k{color:#cfe3ec}
+@media (min-width:760px){.adim{grid-template-columns:repeat(3,1fr)}.soru{grid-template-columns:1fr 1fr}}
+</style>
+<section id="basla"><div class="in">
+  <h2>Beş iş gününde telefonunuzda</h2>
+  <ol class="adim">
+    <li><h3>Mağaza linkinizi yazın</h3><p>Oyunun hangi anının oynatılacağını bir iş günü içinde yazılı öneririm. Bu aşama ücretsiz.</p></li>
+    <li><h3>Görselleri gönderin</h3><p>İlk oynanabilir sürüm beş iş günü içinde bir link olarak gelir. Kendi telefonunuzda denersiniz.</p></li>
+    <li><h3>Karar verin</h3><p>İlk iş 15.000 TL. Beğenmezseniz ödemezsiniz. Beğenirseniz ağ dosyalarını ve kaynağı alırsınız.</p></li>
+  </ol>
+  <div class="soru">
+    <div><h3>Gerçek oynanışı mı gösterecek?</h3><p>Evet. İngiltere’nin reklam denetleyicisi Kasım 2026’da oyunda olmayan oynanışı gösteren reklamları yasakladı (<a href="https://admiral.media/playable-ads/">Admiral Media</a>). Reklamı oyununuzun gerçek döngüsünden kurarım.</p></div>
+    <div><h3>Yapay zekâ kullanıyor musunuz?</h3><p>Evet, kodu yapay zekâ ile yazıyorum ve her sürümü gerçek tarayıcıda oynatarak deniyorum. Google Ads bazı ülkeler için yapay zekâ etiketi istiyor (<a href="https://support.google.com/google-ads/answer/6167158?hl=en">Google</a>); böyle bir görsel varsa teslimde yazılı belirtirim.</p></div>
+    <div><h3>Sonuç garantisi var mı?</h3><p>Yok. Hangi reklamın tutacağını kimse önceden bilemez. Aylık pakette dört dosya olmasının sebebi bu: tutanı çoğaltırız, tutmayanı değiştiririz.</p></div>
+    <div><h3>Ağ dosyayı reddederse?</h3><p>Kurala uyan sürümü ücretsiz düzeltip yeniden gönderirim.</p></div>
+  </div>
+</div></section>
+<footer><div class="in">
+  <p><b>Cihan</b>, yazılım ve oyun geliştirici. Size yazdığım mesaja cevap vermeniz yeterli.</p>
+  <p class="k">Snow Line bu örnek için hazırlanmış hayali bir oyundur. Kazanma oranları, rengi takip eden bir oyuncunun 20.000 oyunluk simülasyonundan gelir.</p>
+</div></footer>
+
+<script>
+{
+  const el = id => document.getElementById(id), oyun = el('oyun'), tel = el('tel');
+  // Dört sürüm: dosya anahtarı, ad, neyin değiştiği
+  const surum = [
+    ['a', 'Ana reklam', 'Temel sürüm. Rengi takip eden oyuncu oyunların %83’ünü kazanır.', 'Dört vagonlu karlı istasyon'],
+    ['b', 'Çöl teması', 'Seviye aynı, dünya başka. Hangi görünüm daha çok durduruyor?', 'Aynı oyunun çölde geçen sürümü'],
+    ['c', 'Zor seviye', 'Kazanma oranı %43. “Az kalmıştı” duygusu indirmeyi artırıyor mu?', 'Beş sütunlu, tek boş yeri kalmış platform'],
+    ['d', 'Erken kapanış', 'Kapanış iki vagon sonra gelir. Kısa oyun daha mı çok indiriyor?', 'İki vagon sonra çıkan kapanış ekranı']
+  ];
+  const aglar = [['AppLovin', 'Tek HTML'], ['Unity Ads', 'Tek HTML'], ['Google Ads', 'ZIP'], ['Mintegral', 'ZIP'], ['Meta', 'Tek HTML'], ['TikTok', 'ZIP'], ['Liftoff', 'Tek HTML'], ['Moloco', 'Tek HTML']];
+  el('kart').innerHTML = surum.map(([k, ad, ne, alt]) => `<button type="button" data-k="${k}" aria-pressed="${k === 'a'}"><img src="${k}.webp" alt="${alt}" width="432" height="768" loading="lazy"><h3>${ad}</h3><span>${ne}</span></button>`).join('');
+  el('ag').innerHTML = aglar.map(([ad, tur]) => `<div><b>${ad}</b><small>${tur}</small></div>`).join('');
+
+  // Oyundan gelen olaylar telefonun altındaki adımları yakar
+  const adim = { start: 0, car1: 1, car2: 2, endcard: 3, cta: 4 }, izler = [...el('iz').children];
+  const temizle = () => { izler.forEach(x => x.classList.remove('on')); el('not').textContent = '' };
+  addEventListener('message', e => {
+    if (e.source !== oyun.contentWindow || !e.data || !e.data.playable) return;
+    const ad = e.data.playable;
+    if (ad === 'retry') { temizle(); izler[0].classList.add('on') }
+    if (ad in adim) izler[adim[ad]].classList.add('on');
+    if (ad === 'cta') { ekran(false); el('not').textContent = 'Gerçek reklamda bu düğme oyununuzun mağaza sayfasını açar.'; el('not').scrollIntoView({ block: 'center' }) }
+  });
+  const ekran = buyuk => { tel.classList.toggle('tam', buyuk); document.body.style.overflow = buyuk ? 'hidden' : '' };
+  el('buyut').addEventListener('click', () => { ekran(true); el('kucult').focus() });
+  el('kucult').addEventListener('click', () => { ekran(false); el('buyut').focus() });
+  addEventListener('keydown', e => { if (e.key === 'Escape') ekran(false) });
+  el('kart').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...el('kart').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+    oyun.src = 'ads/snow-line-' + b.dataset.k + '.html'; temizle();
+    tel.scrollIntoView({ block: 'center' });
+  });
+}
+</script>
+</body>
+</html>
