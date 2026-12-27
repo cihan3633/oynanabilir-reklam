@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kelime bulmacası taslağı</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#8a5230;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+window.CFG = {"words":["ROSE","TULIP","DAISY","LILY","VIOLET"],"grid":["HCDMEAN","EGNAVKS","WTBHICF","AUMROSE","NLFGLKY","LILYEHC","RPAWTMB"],"logo":"LOGONUZ"};
+window.PLAYABLE_CTA=function(){var d=document.getElementById('not')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'not'}));d.textContent='Yayında bu düğme mağaza sayfanızı açar.';d.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:84vw;padding:12px 20px;border-radius:22px;background:#35264f;color:#fff;font:600 15px system-ui,sans-serif;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none';clearTimeout(window.notSaati);window.notSaati=setTimeout(function(){d.remove()},2600)};
+</script>
+<script>
+{
+// Oynanabilir reklam iskeleti: tuval, renk, ses, zamanlayici, parcacik, yazi, dugme, el isareti, ag olaylari.
+// Oyun dosyasi bunun ardina eklenir ve iki islev verir: yerlestir() ekran olcusu degisince, ciz(t, dt) her karede cagrilir.
+const FONT = "ui-rounded,'SF Pro Rounded','Arial Rounded MT Bold','Nunito','Trebuchet MS',system-ui,sans-serif";
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let vw = 0, vh = 0, dpr = 1, S = 1, OX = 0, OY = 0, last = 0, touched = false;
+
+/* ---------- renk ve yumusatma ---------- */
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const mix = (a, b, k) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join('') };
+const dark = (c, k) => mix(c, '#1b1233', k), lite = (c, k) => mix(c, '#ffffff', k);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
+const ease = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2, back = p => 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2);
+
+/* ---------- cizim kisayollari ---------- */
+const rr = (x, y, w, h, r, k = g) => { k.beginPath(); k.roundRect(x, y, w, h, r) };
+const el = (x, y, a, b, k = g) => { k.beginPath(); k.ellipse(x, y, a, b, 0, 0, 7) };
+const grad = (k, y0, y1, ...cols) => { const q = k.createLinearGradient(0, y0, 0, y1); cols.forEach((c, i) => q.addColorStop(i / (cols.length - 1), c)); return q };
+// Pahali cizimler bir kez yapilir, sonra damga gibi basilir
+const sprite = (r, fn, q = 2.4) => { const s = document.createElement('canvas'); s.width = s.height = Math.ceil(r * 2 * q); const k = s.getContext('2d'); k.scale(q, q); k.translate(r, r); fn(k); s.r = r; return s };
+const stamp = (s, x, y, z = 1, rot = 0) => { if (z < .01) return; g.save(); g.translate(x, y); g.rotate(rot); g.scale(z, z); g.drawImage(s, -s.r, -s.r, s.r * 2, s.r * 2); g.restore() };
+
+/* ---------- ses: ilk dokunustan once tamamen sessiz ---------- */
+let ac, out;
+const audio = () => { if (ac) return; try { ac = new (window.AudioContext || webkitAudioContext)(); out = ac.createGain(); out.gain.value = .5; out.connect(ac.destination) } catch (e) {} };
+const tone = (f, d, type = 'sine', v = .3, at = 0, to) => { if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(v, t + .008); a.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(a); a.connect(out); o.start(t); o.stop(t + d + .02) };
+window.playableMute = off => { if (ac) off ? ac.suspend() : ac.resume() };
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); last = 0 });
+
+/* ---------- ag olaylari ---------- */
+const say = (n, part) => { try { window.dispatchEvent(new CustomEvent('playable', { detail: { name: n, part } })); parent !== window && parent.postMessage({ playable: n, part }, '*') } catch (e) {} };
+const store = () => { say('cta'); (window.PLAYABLE_CTA || (() => {}))() };
+
+/* ---------- zamanlayici ---------- */
+let anims = [];
+const anim = (d, f, done, delay = 0) => anims.push({ t: -delay, d, f, done });
+const stepAnims = dt => { for (const a of anims.slice()) { a.t += dt; if (a.t < 0) continue; const k = Math.min(1, a.t / a.d); a.f(k); if (k >= 1) { const i = anims.indexOf(a); if (i >= 0) anims.splice(i, 1); a.done && a.done() } } };
+
+/* ---------- parcacik ---------- */
+let parts = [];
+const puff = (x, y, n, cols, { sp = 160, up = 120, r = 6, leaf = 0, g: gr = 420, k = 1.6 } = {}) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = sp * (.4 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7 - up, r: r * (.6 + Math.random() * .8), l: 1, k: k * (.7 + Math.random() * .6), col: cols[i % cols.length], g: gr, leaf, a, va: (Math.random() - .5) * 7 }) } };
+const stepParts = dt => { for (const p of parts.slice()) { p.l -= dt * p.k; if (p.l <= 0 || p.y > 2600) { parts.splice(parts.indexOf(p), 1); continue } p.vy += p.g * dt; if (p.leaf) { p.vx *= 1 - dt * 1.4; p.vy = Math.min(p.vy, 260) } p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
+  g.globalAlpha = Math.min(1, p.l * 1.8); g.fillStyle = p.col; if (p.leaf) { g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.scale(1, .45 + .5 * Math.abs(Math.sin(p.a * 1.6))); g.beginPath(); g.moveTo(-p.r, 0); g.quadraticCurveTo(0, -p.r, p.r, 0); g.quadraticCurveTo(0, p.r, -p.r, 0); g.fill(); g.restore() } else { el(p.x, p.y, p.r * p.l, p.r * p.l); g.fill() } } g.globalAlpha = 1 };
+
+/* ---------- yazi, dugme, el ---------- */
+function text(s, x, y, size, fill, line, lw = .2, al = 'center') { g.font = '900 ' + size + 'px ' + FONT; g.textAlign = al; g.textBaseline = 'middle'; g.lineJoin = 'round'; if (line) { g.strokeStyle = line; g.lineWidth = size * lw; g.strokeText(s, x, y + size * .05) } g.fillStyle = fill; g.fillText(s, x, y) }
+function fit(s, size, max) { g.font = '900 ' + size + 'px ' + FONT; const w = g.measureText(s).width; return w > max ? size * max / w : size }
+function button(s, x, y, w, h, t, col, big) { const k = big ? 1 + Math.sin(t * 5) * .035 : 1; g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = dark(col, .35); rr(-w / 2, -h / 2 + h * .09, w, h, h / 2); g.fill(); g.fillStyle = col; rr(-w / 2, -h / 2, w, h, h / 2); g.fill(); g.fillStyle = 'rgba(255,255,255,.28)'; rr(-w / 2 + h * .2, -h / 2 + h * .1, w - h * .4, h * .26, h * .13); g.fill(); text(s, 0, h * .02, fit(s, h * .44, w * .82), '#fff'); g.restore(); return [x, y, w, h * 1.2] }
+// Parmak ucu (x, y) noktasina gelir; d = 1 basili, 0 havada
+function hand(x, y, d, ink) { g.save(); if (d > .9) { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 5; el(x, y, 34, 34); g.stroke() } g.translate(x + 11 + 24 * (1 - d), y + 24 + 32 * (1 - d)); g.rotate(-.42); g.fillStyle = '#fff'; g.strokeStyle = ink; g.lineWidth = 5; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-13, 40); g.lineTo(-13, -26); g.arc(0, -26, 13, Math.PI, 0); g.lineTo(13, 22); g.quadraticCurveTo(26, 14, 32, 26); g.quadraticCurveTo(46, 20, 50, 34); g.quadraticCurveTo(62, 32, 62, 48); g.lineTo(60, 78); g.quadraticCurveTo(56, 104, 28, 104); g.lineTo(12, 104); g.quadraticCurveTo(-8, 102, -20, 78); g.lineTo(-40, 48); g.quadraticCurveTo(-46, 32, -30, 32); g.quadraticCurveTo(-20, 32, -13, 44); g.closePath(); g.stroke(); g.fill(); g.restore() }
+
+/* ---------- dongu ---------- */
+const toGame = e => [(e.clientX - OX) / S, (e.clientY - OY) / S], inside = (b, x, y) => b && Math.abs(x - b[0]) < b[2] / 2 && Math.abs(y - b[1]) < b[3] / 2;
+const firstTouch = () => { if (!touched) { touched = true; audio(); say('start') } else if (ac && ac.state === 'suspended') ac.resume() };
+const view2d = () => g.setTransform(S * dpr, 0, 0, S * dpr, OX * dpr, OY * dpr);
+function resize() { vw = innerWidth; vh = innerHeight; if (!vw || !vh) return; dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); yerlestir() }
+function loop(now) { requestAnimationFrame(loop); if (!vw) return; const dt = clamp(last ? (now - last) / 1000 : .016, 0, .04); last = now; stepAnims(dt); ciz(now / 1000, dt) }
+const basla = () => { addEventListener('resize', resize); resize(); requestAnimationFrame(loop); window.gameReady && window.gameReady() };
+// Kelime bulmacasi: harfleri kaydirarak birlestir, kelimeyi bul, saksida o cicek acsin. Butun cizimler bizim, her sey canvas.
+const C = Object.assign({ maxSec: 90, endAfter: 0, pill: true, logo: '' }, window.CFG || {});
+const TXT = { hook: 'Make it bloom!', first: 'SWIPE TO FIND ', list: 'FIND THE FLOWERS', win: 'Full bloom!', winSub: 'Which flower will you grow next?', more: 'Keep it growing!', moreSub: 'Can you make them all bloom?', cta: 'PLAY NOW', pill: 'PLAY', again: 'Play again', good: ['Lovely!', 'Beautiful!', 'Gorgeous!', 'Wonderful!', 'Amazing!'] };
+const INK = '#35264f', SOFT = '#8b7fa3', LEAF = '#3c9a5f', CTA = '#ff6236', PAPER = '#fffdf8';
+const YON = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+const SFX = {
+  pick: n => { const f = [523, 587, 659, 784, 880, 1047, 1175, 1319][Math.min(7, n)]; tone(f, .16, 'triangle', .2); tone(f * 2, .08, 'sine', .05) },
+  no: () => { tone(233, .13, 'sine', .2, 0, 196); tone(185, .18, 'sine', .16, .09, 156) },
+  found: n => { for (let i = 0; i < n; i++) tone([523, 659, 784, 1047, 1319, 1568][i], .22, 'triangle', .16, i * .055) },
+  bloom: () => [659, 831, 988, 1319, 1661].forEach((f, i) => { tone(f, .7, 'sine', .15, i * .05); tone(f * 2, .3, 'sine', .035, i * .05) }),
+  win: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => { tone(f, .6, 'sine', .24, i * .1); tone(f * 2, .35, 'sine', .06, i * .1) })
+};
+
+/* ---------- cicekler: bir kez cizilir, sonra damga gibi basilir ---------- */
+// Yaprak yolu: dipten (0,0) yukari L kadar; w yari genislik, tip ucun sivriligi
+const petal = (k, L, w, tip = .3) => { const a = w * (1.32 - tip * .75), b = L * (1.04 - tip * .3); k.beginPath(); k.moveTo(0, 0); k.bezierCurveTo(-w * 1.1, -L * .25, -a, -b, 0, -L); k.bezierCurveTo(a, -b, w * 1.1, -L * .25, 0, 0); k.closePath() };
+const ring = (k, n, off, fn) => { for (let i = 0; i < n; i++) { k.save(); k.rotate(off + i * 6.28319 / n); fn(i); k.restore() } };
+const shade = (k, col, blur, y = 2) => { k.shadowColor = col; k.shadowBlur = blur; k.shadowOffsetY = y }, flat = k => { k.shadowColor = 'transparent'; k.shadowBlur = 0; k.shadowOffsetY = 0 };
+const HEAD = {
+  ROSE: k => { shade(k, 'rgba(120,8,52,.5)', 9);
+    [[70, 41, 6, .1, '#ffb0c8', '#ee5d8b'], [57, 36, 5, .75, '#ff97b6', '#e54a7b'], [44, 30, 5, .25, '#ff7fa5', '#d93a6b'], [31, 23, 4, .95, '#f7638e', '#c4285a']].forEach(([L, w, n, o, a, b]) => ring(k, n, o, () => { petal(k, L, w, .02); k.fillStyle = grad(k, -L * .2, -L, b, mix(a, b, .35), a); k.fill() }));
+    k.fillStyle = '#b41f4f'; el(0, 0, 13, 13, k); k.fill(); flat(k); k.strokeStyle = '#ff8fb0'; k.lineWidth = 2.6; k.lineCap = 'round'; k.beginPath(); for (let a = 0; a < 10.5; a += .25) k.lineTo(Math.cos(a) * a * 1.15, Math.sin(a) * a * 1.05); k.stroke() },
+  TULIP: k => { k.translate(0, 42); shade(k, 'rgba(150,64,0,.42)', 9);
+    for (const s of [-1, 1]) { k.save(); k.rotate(s * .16); petal(k, 98, 24, .9); k.fillStyle = grad(k, 0, -98, '#d9740c', '#ffb52e'); k.fill(); k.restore() }
+    for (const s of [-1, 1]) { k.beginPath(); k.moveTo(0, 2); k.bezierCurveTo(s * 54, 0, s * 58, -52, s * 40, -100); k.bezierCurveTo(s * 26, -80, s * 4, -58, 0, -14); k.closePath(); k.fillStyle = grad(k, 0, -100, '#ff8f1f', '#ffbf33', '#ffe58a'); k.fill() }
+    petal(k, 86, 31, .62); k.fillStyle = grad(k, 0, -86, '#ff8a1c', '#ffc02f', '#ffe27a'); k.fill(); flat(k);
+    k.strokeStyle = 'rgba(224,110,10,.4)'; k.lineWidth = 2.2; k.lineCap = 'round'; for (const s of [-1, 0, 1]) { k.beginPath(); k.moveTo(s * 4, -12); k.quadraticCurveTo(s * 13, -36, s * 7, s ? -58 : -66); k.stroke() } },
+  DAISY: k => { shade(k, 'rgba(52,62,120,.34)', 7); ring(k, 13, .12, () => { petal(k, 71, 12.5, .1); k.fillStyle = grad(k, -14, -71, '#c3cdec', '#e6ebfa'); k.fill() }); ring(k, 13, .36, () => { petal(k, 66, 12.5, .1); k.fillStyle = grad(k, -14, -66, '#dbe2f7', '#ffffff', '#ffffff'); k.fill() });
+    const q = k.createRadialGradient(-6, -8, 2, 0, 0, 23); q.addColorStop(0, '#fff08a'); q.addColorStop(.55, '#ffcb2f'); q.addColorStop(1, '#ee9410'); k.fillStyle = q; el(0, 0, 22, 21, k); k.fill(); flat(k); k.fillStyle = 'rgba(196,104,0,.5)'; for (let i = 0; i < 46; i++) { const a = i * 2.39996, r = Math.sqrt(i) * 2.75; el(Math.cos(a) * r, Math.sin(a) * r, 1.15, 1.15, k); k.fill() } },
+  LILY: k => { const leaf = (L, w, a, b, c) => { petal(k, L, w, 1); shade(k, 'rgba(140,36,10,.42)', 8); k.fillStyle = grad(k, 0, -L, a, b, c); k.fill(); flat(k); k.strokeStyle = 'rgba(255,240,222,.75)'; k.lineWidth = 2.6; k.lineCap = 'round'; k.beginPath(); k.moveTo(0, -12); k.lineTo(0, -L * .78); k.stroke() };
+    ring(k, 3, .52, () => leaf(78, 27, '#ffe3c4', '#ff9468', '#e5532e')); ring(k, 3, 1.57, () => leaf(76, 30, '#fff0d8', '#ffa67c', '#f0643c'));
+    ring(k, 6, .52, i => { k.fillStyle = 'rgba(168,42,14,.7)'; for (const [x, y] of [[-6, -22], [6, -25], [-8, -33], [8, -36], [-4, -42]]) { el(x, y, 1.7, 2.2, k); k.fill() } });
+    ring(k, 6, .2, i => { k.strokeStyle = '#e9f5bd'; k.lineWidth = 2.8; k.beginPath(); k.moveTo(0, 0); k.quadraticCurveTo(5, -18, 1, -34); k.stroke(); k.fillStyle = '#8a3412'; el(1, -36, 5.6, 2.9, k); k.fill() }); k.fillStyle = '#cfe59a'; el(0, 0, 6, 6, k); k.fill() },
+  VIOLET: k => { shade(k, 'rgba(48,16,112,.45)', 8); const p = (rot, L, w, a, b) => { k.save(); k.rotate(rot); petal(k, L, w, .02); k.fillStyle = grad(k, 0, -L, a, b); k.fill(); k.restore() };
+    p(-.5, 68, 35, '#5a35b3', '#8b63e0'); p(.5, 68, 35, '#5a35b3', '#8b63e0'); p(-1.78, 64, 32, '#6a43c6', '#a27cf0'); p(1.78, 64, 32, '#6a43c6', '#a27cf0'); p(3.14159, 68, 44, '#7d55d8', '#b796f8'); flat(k);
+    k.strokeStyle = 'rgba(58,20,130,.55)'; k.lineWidth = 2; k.lineCap = 'round'; for (const a of [-.42, -.2, 0, .2, .42]) { k.beginPath(); k.moveTo(Math.sin(a) * 14, 12); k.lineTo(Math.sin(a) * 40, 14 + Math.cos(a) * 26); k.stroke() } for (const s of [-1, 1]) for (const a of [-.16, .1]) { k.beginPath(); k.moveTo(s * 14, 2); k.lineTo(s * 38, 6 + a * 50); k.stroke() }
+    k.fillStyle = '#fff6cf'; el(0, 4, 13, 11, k); k.fill(); k.fillStyle = '#ffc22e'; el(0, 6, 7, 7, k); k.fill() }
+};
+const TINT = { ROSE: ['#ffa9c4', '#e8457a'], TULIP: ['#ffdc70', '#f7a021'], DAISY: ['#a9def6', '#ffffff'], LILY: ['#ffb898', '#f0643c'], VIOLET: ['#d2b8fb', '#8257dc'] };
+// Saksidaki yerler: [x, y, boy], saksi agzina gore
+const SPOT = { ROSE: [0, -214, 1.14], TULIP: [-116, -246, .98], DAISY: [118, -240, 1.02], LILY: [-164, -112, .98], VIOLET: [162, -116, .98] };
+const EXTRA = [['VIOLET', -58, -312, .62], ['LILY', 60, -318, .6], ['DAISY', -72, -132, .6], ['TULIP', 78, -138, .56], ['ROSE', -212, -204, .56], ['TULIP', 214, -206, .6], ['DAISY', -226, -48, .5], ['ROSE', 226, -46, .52]];
+const FL = {}; for (const w in HEAD) FL[w] = sprite(92, HEAD[w]);
+const leafArt = (a, b) => sprite(92, k => { petal(k, 88, 25, .95); k.fillStyle = grad(k, 0, -88, b, a); k.fill(); k.save(); k.clip(); k.fillStyle = 'rgba(12,72,44,.16)'; k.fillRect(0, -90, 40, 92); k.restore(); k.strokeStyle = 'rgba(236,255,214,.5)'; k.lineWidth = 2; k.lineCap = 'round'; k.beginPath(); k.moveTo(0, -4); k.lineTo(0, -76); for (const y of [-22, -40, -57]) for (const s of [-1, 1]) { k.moveTo(0, y); k.lineTo(s * 11, y - 10) } k.stroke() });
+const LEAVES = [leafArt('#8fd67e', '#3d9a57'), leafArt('#6cc271', '#2b7f4c'), leafArt('#52ad68', '#226b45')];
+const POT = sprite(124, k => { const body = () => { k.beginPath(); k.moveTo(-88, -44); k.bezierCurveTo(-86, 12, -70, 44, -58, 58); k.quadraticCurveTo(0, 68, 58, 58); k.bezierCurveTo(70, 44, 86, 12, 88, -44); k.closePath() };
+  k.fillStyle = '#254b85'; rr(-74, 50, 148, 16, 8, k); k.fill(); const q = k.createLinearGradient(-90, 0, 90, 0); [[0, '#2d62ab'], [.28, '#6ea6e6'], [.6, '#3d74c0'], [1, '#234c8b']].forEach(([a, c]) => q.addColorStop(a, c)); body(); k.fillStyle = q; k.fill();
+  k.save(); body(); k.clip(); k.fillStyle = 'rgba(226,240,255,.92)'; k.beginPath(); k.moveTo(-100, -60); k.lineTo(-100, -22); for (let x = -90, i = 0; x < 96; x += 20, i++) k.quadraticCurveTo(x + 2, -22 + [20, 9, 26, 12, 22, 8, 24, 13, 18, 10][i], x + 12, -21); k.lineTo(100, -60); k.fill();
+  k.fillStyle = 'rgba(255,255,255,.85)'; for (let i = -2; i <= 2; i++) { k.save(); k.translate(i * 27, 28 - Math.abs(i) * 1.5); k.scale(1 - Math.abs(i) * .12, 1); for (const s of [-1, 1]) { k.save(); k.rotate(s * .62); petal(k, 17, 4.6, .8); k.fill(); k.restore() } petal(k, 20, 4.6, .8); k.fill(); k.restore() } k.fillStyle = 'rgba(16,36,84,.2)'; k.fillRect(-100, -44, 200, 9); k.restore();
+  k.fillStyle = q; rr(-100, -66, 200, 27, 12, k); k.fill(); k.fillStyle = 'rgba(255,255,255,.34)'; rr(-92, -62, 184, 7, 3.5, k); k.fill(); k.fillStyle = '#5b3a2c'; el(0, -62, 86, 8, k); k.fill() });
+const RIM = -124, TUFT = [[-1.42, .9, 2], [1.4, .92, 2], [-1.08, 1.04, 1], [1.06, 1.02, 1], [-.66, .84, 0], [.7, .86, 0], [-.24, .7, 1], [.26, .72, 2]];
+
+/* ---------- durum ---------- */
+let words, sel, anchor, miss, mode, idle, played, fin, pillK, intro, jig, fly, pops, early, clock, L = {};
+const goal = () => C.endAfter || words.length, doneN = () => words.filter(w => w.done).length;
+const spotOf = w => { const n = w.length; for (let r = 0; r < C.grid.length; r++) for (let c = 0; c < C.grid[0].length; c++) for (const [a, b] of YON) { let ok = true; for (let i = 0; i < n && ok; i++) ok = (C.grid[r + a * i] || '')[c + b * i] === w[i]; if (ok) return { a: [r, c], b: [r + a * (n - 1), c + b * (n - 1)], d: [a, b] } } };
+const cellsOf = w => [...w.w].map((_, i) => [w.a[0] + w.d[0] * i, w.a[1] + w.d[1] * i]);
+const mid = ([r, c]) => [L.gx + (c + .5) * L.cell, L.gy + (r + .5) * L.cell];
+const zoom = () => lerp(L.pk, L.pe, ease(fin)), headAt = w => [L.px + w.x * zoom(), L.sill + (RIM + w.y) * zoom()];
+function reset() {
+  words = C.words.map((w, i) => ({ w, i, ...spotOf(w), x: SPOT[w][0], y: SPOT[w][1], z: SPOT[w][2], done: 0, cap: 0, grow: 0, hop: 9 }));
+  sel = anchor = miss = null; mode = 'play'; idle = 0; played = 0; fin = 0; pillK = 0; intro = 0; jig = 0; fly = []; pops = []; anims = []; parts = []; early = false; clock = 0;
+  anim(.7, k => intro = k, () => intro = 1, .1);
+}
+const near = (p, q, d) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])) <= d;
+// Bir ucu tam, diger ucu en fazla bir harf kacik secim de sayilir; parmak kalin, reklam affedici olmali
+const match = (a, b) => words.find(w => !w.done && [[w.a, w.b], [w.b, w.a]].some(([p, q]) => near(a, p, 0) && near(b, q, 1) || near(a, p, 1) && near(b, q, 0)));
+function found(w) { w.done = 1; idle = 0; anchor = null; const n = doneN(); SFX.found(w.w.length); say('word' + n, n / goal()); anim(.22, k => w.cap = k); w.hop = 0; const list = cellsOf(w), col = TINT[w.w][1];
+  list.forEach((p, i) => { const [x0, y0] = mid(p), f = { x: x0, y: y0, k: 0, col, rot: i, w }; anim(.62, k => { if (!k) return; if (!fly.includes(f)) fly.push(f); const [x1, y1] = headAt(w), e = ease(k), cx = (x0 + x1) / 2 + (i % 2 ? 90 : -90), cy = Math.min(y0, y1) - 40; f.k = k; f.x = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * cx + e * e * x1; f.y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * cy + e * e * y1 }, () => { fly.splice(fly.indexOf(f), 1); if (i === list.length - 1) bloom(w, n) }, .16 + i * .05) }) }
+function bloom(w, n) { anim(.4, k => w.grow = .5 * ease(k), () => { SFX.bloom(); jig = 1; const [x, y] = headAt(w); puff(x, y, 16, [TINT[w.w][1], TINT[w.w][0], '#ffffff'], { sp: 230, up: 90, r: 11, leaf: 1, g: 260, k: .95 }); puff(x, y, 9, ['#fff6c8'], { sp: 200, up: 40, r: 6, g: 60, k: 1.7 }); pops.push({ s: TXT.good[(n - 1) % 5], t: 0 });
+    anim(.55, k => w.grow = .5 + .5 * k, () => { w.grow = 1; if (n >= goal()) anim(.45, () => {}, () => finish(n >= words.length)) }) }) }
+function finish(all) { if (mode !== 'play') return; mode = 'end'; early = !all; sel = anchor = null; SFX.win(); say(all || C.endAfter ? 'win' : 'lose'); const cols = Object.values(TINT).flat();
+  for (let i = 0; i < 64; i++) parts.push({ x: lerp(-OX / S, (vw - OX) / S, Math.random()), y: -40 - Math.random() * 560, vx: (Math.random() - .5) * 90, vy: 120, r: 9 + Math.random() * 9, l: 1.5, k: .3, col: cols[i % cols.length], g: 90, leaf: 1, a: Math.random() * 6, va: (Math.random() - .5) * 6 });
+  anim(.9, k => fin = k, () => { say('endcard'); window.gameEnd && window.gameEnd() }, .15) }
+
+/* ---------- girdi: kaydir ya da once ilk, sonra son harfe dokun ---------- */
+const hit = { cta: null, again: null, pill: null }; let pid = null;
+const aim = (x, y) => { const [r, c] = sel.a, dx = (x - L.gx) / L.cell - .5 - c, dy = (y - L.gy) / L.cell - .5 - r; let n = 0, d = sel.d; if (Math.hypot(dx, dy) > .5) { d = (Math.round(Math.atan2(dy, dx) / .785398) + 8) % 8; const [a, b] = YON[d]; n = Math.max(1, Math.round(a && b ? (Math.abs(dx) + Math.abs(dy)) / 2 : a ? Math.abs(dy) : Math.abs(dx))); while (n && !(C.grid[r + a * n] || '')[c + b * n]) n-- }
+  if (n !== sel.n || (n && d !== sel.d)) { if (n !== sel.n) SFX.pick(n); sel.n = n; sel.d = d; sel.b = [r + YON[d][0] * n, c + YON[d][1] * n] } };
+cv.addEventListener('pointerdown', e => { e.preventDefault(); firstTouch(); idle = 0; const [x, y] = toGame(e);
+  if (fin > .7) { if (inside(hit.again, x, y)) { SFX.pick(3); say('retry'); reset() } else store(); return }
+  if (pillK > .5 && inside(hit.pill, x, y)) return store(); if (mode !== 'play' || sel) return;
+  const c = (x - L.gx) / L.cell, r = (y - L.gy) / L.cell, R = C.grid.length, K = C.grid[0].length; if (c < -.35 || r < -.35 || c > K + .35 || r > R + .35) return;
+  const a = [clamp(Math.floor(r), 0, R - 1), clamp(Math.floor(c), 0, K - 1)]; sel = { a, b: a, n: 0, d: 0 }; pid = e.pointerId; try { cv.setPointerCapture(pid) } catch (_) {} SFX.pick(0) }, { passive: false });
+cv.addEventListener('pointermove', e => { if (!sel || e.pointerId !== pid) return; e.preventDefault(); idle = 0; aim(...toGame(e)) }, { passive: false });
+const drop = e => { if (!sel || e.pointerId !== pid) return; const s = sel; sel = null; if (mode !== 'play') return; const tap = !s.n, from = tap ? anchor : s.a, w = from && !(tap && near(from, s.a, 0)) && match(from, s.b);
+  if (w) return found(w); if (tap) { anchor = anchor && near(anchor, s.a, 0) ? null : s.a; return } anchor = null; miss = { a: s.a, b: s.b, k: 1 }; SFX.no(); const m = miss; anim(.42, k => m.k = 1 - k, () => { if (miss === m) miss = null }) };
+cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', e => { if (e.pointerId === pid) sel = null });
+
+/* ---------- sahne: disarisi ve oda iki ayri katman, arasindan bulut gecer ---------- */
+let view, room;
+function paint() { const hz = L.sill * S + OY, X = x => OX + x * S; [view, room] = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; return c });
+  let k = view.getContext('2d'); k.scale(dpr, dpr); k.fillStyle = grad(k, 0, hz, '#63b7e8', '#a5dcf0', '#e3f3e6', '#ffeec9'); k.fillRect(0, 0, vw, vh);
+  const sx = X(L.px - 196 * L.pk), sy = hz - 300 * L.pk * S; let q = k.createRadialGradient(sx, sy, 0, sx, sy, 210 * S); q.addColorStop(0, 'rgba(255,250,214,.95)'); q.addColorStop(.24, 'rgba(255,246,200,.6)'); q.addColorStop(1, 'rgba(255,246,200,0)'); k.fillStyle = q; k.fillRect(0, 0, vw, vh);
+  const top = (x, b, amp, wl, ph) => hz - (b + Math.sin(x / (wl * S) + ph) * amp + Math.sin(x / (wl * S * .41) + ph * 2.1) * amp * .28) * S, hill = (b, amp, wl, ph, c1, c2) => { k.beginPath(); k.moveTo(0, hz + 30 * S); for (let x = 0; x <= vw + 8; x += 8) k.lineTo(x, top(x, b, amp, wl, ph)); k.lineTo(vw + 8, hz + 30 * S); k.closePath(); k.fillStyle = grad(k, hz - (b + amp) * S, hz, c1, c2); k.fill() };
+  hill(206, 32, 150, .5, '#9fd3c4', '#c6e6cf'); hill(142, 24, 118, 2.1, '#7cc48f', '#9dd49a');
+  for (let i = 0; i < vw / (74 * S); i++) { const x = (i * 74 + i * 31 % 40) * S, y = top(x, 142, 24, 118, 2.1), r = (13 + i * 7 % 12) * S; k.fillStyle = '#7d6a52'; k.fillRect(x - r * .13, y - r * .7, r * .26, r); const c = i % 3 ? '#4fa069' : '#68b275'; for (const [a, b, z, m] of [[-.62, .78, .66, .06], [.62, .8, .62, .1], [0, 1.28, .84, 0]]) { k.fillStyle = dark(c, m); el(x + a * r, y - b * r, z * r, z * r * .92, k); k.fill() } k.fillStyle = 'rgba(255,255,214,.13)'; el(x - r * .2, y - r * 1.5, r * .5, r * .42, k); k.fill() }
+  hill(80, 13, 170, 4.2, '#5bb06c', '#86c977'); const rows = ['#ff9dbb', '#ffffff', '#ffd45c', '#c3a2f7', '#ff9f77', '#ffffff']; rows.forEach((c, j) => { const st = (11 + j * 4.2) * S; for (let i = 0, x = (j % 2) * st * .5; x < vw; x += st, i++) { const y = top(x, 80, 13, 170, 4.2) + (9 + j * (8 + j * 1.5)) * S; k.fillStyle = 'rgba(38,120,66,.55)'; el(x, y + 3 * S, (2 + j * .9) * S, (1.8 + j * .8) * S, k); k.fill(); k.fillStyle = c; el(x + (i * 37 % 5 - 2) * S, y, (2 + j * .85) * S, (1.7 + j * .7) * S, k); k.fill() } });
+  k = room.getContext('2d'); k.scale(dpr, dpr); const bar = (x, y, w, h, v) => { k.fillStyle = 'rgba(70,50,60,.14)'; k.fillRect(x + (v ? 5 * S : 0), y + (v ? 0 : 5 * S), w, h); k.fillStyle = '#fffaf3'; k.fillRect(x, y, w, h); k.fillStyle = 'rgba(196,164,150,.38)'; v ? k.fillRect(x + w * .7, y, w * .3, h) : k.fillRect(x, y + h * .7, w, h * .3) };
+  const st = 392 * L.pk * S, bw = 11 * S; for (let i = 0; i < 12; i++) for (const s of [-1, 1]) { const x = X(L.px) + s * st * (i + .5) - bw / 2; if (x > -bw && x < vw) bar(x, 0, bw, hz, 1) } bar(0, (L.hookY + 60) * S + OY, vw, bw, 0);
+  // perdeler
+  for (const s of [0, 1]) { k.save(); if (s) { k.translate(vw, 0); k.scale(-1, 1) } const w = Math.min(158 * S + OX * .7, vw * .3), y1 = hz * .66, body = () => { k.beginPath(); k.moveTo(-4, -4); k.lineTo(w, -4); k.bezierCurveTo(w * .98, y1 * .5, w * .5, y1 * .72, w * .34, y1); k.bezierCurveTo(w * .42, y1 + (hz - y1) * .4, w * .5, y1 + (hz - y1) * .7, w * .5, hz + 4 * S); k.lineTo(-4, hz + 4 * S); k.closePath() };
+    k.fillStyle = 'rgba(80,40,60,.12)'; k.save(); k.translate(7 * S, 3 * S); body(); k.fill(); k.restore(); body(); k.fillStyle = grad(k, 0, hz, '#ffd3c4', '#ffb9ac', '#ffc9b8'); k.fill(); k.save(); k.clip(); k.lineCap = 'round'; for (let i = 0; i < 6; i++) { const f = (i + .5) / 6; k.strokeStyle = i % 2 ? 'rgba(255,255,255,.34)' : 'rgba(214,104,104,.2)'; k.lineWidth = w * .07; k.beginPath(); k.moveTo(w * f, -4); k.bezierCurveTo(w * f * .98, y1 * .5, w * f * .5, y1 * .72, w * f * .34, y1); k.bezierCurveTo(w * f * .42, y1 + (hz - y1) * .4, w * f * .5, y1 + (hz - y1) * .7, w * f * .5, hz + 6 * S); k.stroke() } k.restore();
+    k.fillStyle = '#f08a80'; rr(-6, y1 - 9 * S, w * .34 + 12 * S, 20 * S, 8 * S, k); k.fill(); k.fillStyle = 'rgba(255,255,255,.35)'; rr(-6, y1 - 6 * S, w * .34 + 10 * S, 5 * S, 2 * S, k); k.fill(); k.restore() }
+  // pencere onu ve ahsap
+  k.fillStyle = grad(k, hz - 20 * S, hz + 26 * S, '#f3cd9c', '#e6b27a'); k.fillRect(0, hz - 20 * S, vw, 46 * S); k.fillStyle = 'rgba(255,255,255,.45)'; k.fillRect(0, hz - 20 * S, vw, 4 * S); k.fillStyle = '#c98b55'; k.fillRect(0, hz + 26 * S, vw, 16 * S); k.fillStyle = grad(k, hz + 42 * S, vh, '#a9693c', '#8a5230'); k.fillRect(0, hz + 42 * S, vw, vh); k.fillStyle = 'rgba(60,28,10,.28)'; k.fillRect(0, hz + 42 * S, vw, 10 * S);
+  for (let x = X(-560), i = 0; x < vw; x += 132 * S, i++) { k.fillStyle = 'rgba(50,22,8,.26)'; k.fillRect(x, hz + 42 * S, 3 * S, vh); k.strokeStyle = 'rgba(60,28,10,.13)'; k.lineWidth = 2.5 * S; for (let j = 0; j < 3; j++) { const gx = x + (30 + j * 34) * S; k.beginPath(); k.moveTo(gx, hz + 52 * S); k.bezierCurveTo(gx + (i * 13 % 20 - 10) * S, hz + 300 * S, gx - (i * 17 % 24 - 12) * S, hz + 620 * S, gx, vh); k.stroke() } } }
+function cloud(x, y, z) { g.fillStyle = 'rgba(255,255,255,.88)'; for (const [a, b, r] of [[-44, 4, 24], [-14, -10, 34], [22, -4, 29], [50, 6, 20]]) { el(x + a * z, y + b * z, r * z, r * z * .82); g.fill() } rr(x - 66 * z, y + 2 * z, 136 * z, 22 * z, 11 * z); g.fill() }
+function butterfly(x, y, z, t, col) { const f = .2 + .8 * Math.abs(Math.sin(t * 8)); g.save(); g.translate(x, y); g.rotate(Math.sin(t * 1.7) * .3); g.scale(z, z); for (const s of [-1, 1]) { g.save(); g.scale(s * f, 1); g.fillStyle = dark(col, .12); g.beginPath(); g.moveTo(1, 2); g.bezierCurveTo(20, 2, 30, 14, 21, 24); g.bezierCurveTo(12, 30, 3, 15, 1, 5); g.fill(); g.fillStyle = col; g.beginPath(); g.moveTo(1, 0); g.bezierCurveTo(7, -28, 38, -34, 35, -9); g.bezierCurveTo(33, 3, 16, 5, 1, 3); g.fill(); g.fillStyle = 'rgba(255,255,255,.75)'; el(25, -14, 4, 4); g.fill(); g.restore() } g.fillStyle = INK; rr(-2.2, -9, 4.4, 22, 2.2); g.fill(); g.restore() }
+
+/* ---------- saksi ---------- */
+const BEND = (p, q, r, t) => (1 - t) * (1 - t) * p + 2 * (1 - t) * t * q + t * t * r;
+function plant(t) { const z = zoom(), drop = 1 - back(clamp(intro * 1.5)); g.save(); g.translate(L.px, L.sill + 6); g.fillStyle = 'rgba(92,48,20,.26)'; el(8 * z, 0, 104 * z, 12 * z); g.fill(); g.translate(0, -drop * 60); g.scale(z, z); stamp(POT, 0, -64); g.translate(0, RIM);
+  const sway = Math.sin(t * 1.25) * 3, wob = Math.sin(t * 17) * jig * 7, list = words.map(w => { const k = w.grow < .5 ? w.grow * 2 : 1, e = lerp(0, 1, k), y = w.y * lerp(.47, 1, e), x = w.x * lerp(.5, 1, e) + (sway + wob + Math.sin(t * 1.1 + w.i * 1.7) * 2.4) * (-y / 210); return { w, x, y, open: clamp(w.grow * 2 - 1), k: e, x0: w.x * .17, qx: w.x * .12, qy: y * .62 } });
+  g.lineCap = 'round'; for (const p of list) for (const [col, lw, o] of [['#2c7a48', 9, 0], ['#63bb6e', 4, -1.6]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(p.x0 + o, 0); g.quadraticCurveTo(p.qx + o, p.qy, p.x + o, p.y); g.stroke() }
+  for (const p of list) for (const [u, s, v] of [[.42, -1, 0], [.66, 1, 1]]) stamp(LEAVES[v], BEND(p.x0, p.qx, p.x, u), BEND(0, p.qy, p.y, u), lerp(.24, .58, p.k), s * (p.w.i % 2 ? -1 : 1) * 1.02 + sway * .01);
+  if (fin > 0) EXTRA.forEach(([f, x, y, s], i) => { const k = clamp(fin * 2.1 - .1 - i * .12); if (!k) return; g.strokeStyle = '#3b8d52'; g.lineWidth = 5; g.beginPath(); g.moveTo(x * .15, 0); g.quadraticCurveTo(x * .3, y * .7, x * k, y * k); g.stroke(); stamp(FL[f], x * k + sway * -y / 210, y * k, s * Math.max(0, back(k)), x / 520) });
+  for (const [a, s, v] of TUFT) stamp(LEAVES[v], a * 30, 6, s * (.86 + .14 * Math.min(1, doneN())), a + sway * .006 + wob * .004);
+  list.sort((a, b) => a.y - b.y).forEach(p => { const { w } = p, [soft, hard] = TINT[w.w], a = p.x / 460 + sway * .008; if (p.open < .6) { const b = lerp(.86, 1.25, p.k) * (1 - p.open); g.save(); g.translate(p.x, p.y); g.rotate(a); g.scale(b, b); g.fillStyle = w.w === 'DAISY' ? '#f4f6ff' : hard; g.beginPath(); g.moveTo(-10, -8); g.bezierCurveTo(-13, -26, -5, -36, 0, -42); g.bezierCurveTo(5, -36, 13, -26, 10, -8); g.fill(); g.fillStyle = '#4fa863'; g.beginPath(); g.moveTo(0, 8); g.bezierCurveTo(-19, 4, -17, -18, -11, -27); g.quadraticCurveTo(-7, -16, 0, -24); g.quadraticCurveTo(7, -16, 11, -27); g.bezierCurveTo(17, -18, 19, 4, 0, 8); g.fill(); g.restore() }
+    if (p.open > 0) stamp(FL[w.w], p.x, p.y, w.z * Math.max(0, back(p.open)), a + (1 - p.open) * -.9 + (w.w === 'TULIP' ? 0 : Math.sin(t * .9 + w.i) * .03)) }); g.restore() }
+
+/* ---------- kart: liste, harfler, seritler ---------- */
+const capsule = (a, b, col, k = 1, al = 1) => { const [x0, y0] = mid(a), [x1, y1] = mid(b); g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = al; g.strokeStyle = col; g.lineWidth = L.cell * .76; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(lerp(x0, x1, k) + .01, lerp(y0, y1, k)); g.stroke(); g.restore() };
+function board(t, dt) { const c = L.card, show = 1 - clamp(fin * 2.4), up = (1 - ease(intro)) * 340; g.save(); g.translate(0, up); g.globalAlpha = clamp(intro * 3); g.fillStyle = 'rgba(58,24,8,.34)'; rr(c.x - 2, c.y + 9, c.w + 4, c.h + 4, 40); g.fill(); g.fillStyle = '#eadfd0'; rr(c.x, c.y + 5, c.w, c.h, 38); g.fill(); g.fillStyle = PAPER; rr(c.x, c.y, c.w, c.h, 38); g.fill();
+  if (show > 0) { g.globalAlpha = show * clamp(intro * 3); chips(t); const live = g.globalAlpha;
+    for (const w of words) { w.hop += dt; if (w.done) capsule(w.a, w.b, TINT[w.w][0], 1, live) }
+    if (anchor) { const [x, y] = mid(anchor); g.fillStyle = '#cfeeb8'; const r = L.cell * (.39 + .03 * Math.sin(t * 6)); el(x, y, r, r); g.fill() }
+    if (sel) capsule(sel.a, sel.b, '#c4ebab', 1, live); if (miss) { g.save(); g.translate(Math.sin(miss.k * 26) * 7 * miss.k, 0); capsule(miss.a, miss.b, '#f6c3bd', 1, live * Math.min(1, miss.k * 1.6)); g.restore() }
+    const demo = mode === 'play' && hinting() && words.find(w => !w.done); let q = 0; if (demo) { q = clock % 2.5 / 2.5; const k = ease(clamp((q - .2) / .44)); if (q > .15 && q < .8) capsule(demo.a, demo.b, '#c4ebab', k, live * Math.min(1, (.8 - q) * 10)) }
+    const on = sel ? Array.from({ length: sel.n + 1 }, (_, i) => (sel.a[0] + YON[sel.d][0] * i) + '_' + (sel.a[1] + YON[sel.d][1] * i)) : [], hop = {}; for (const w of words) if (w.hop < 1) cellsOf(w).forEach(([r, k], i) => { const u = clamp((w.hop - i * .06) / .34); if (u > 0 && u < 1) hop[r + '_' + k] = Math.sin(u * 3.14) });
+    g.font = '800 ' + L.cell * .56 + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; C.grid.forEach((s, r) => [...s].forEach((h, k) => { const [x, y] = mid([r, k]), id = r + '_' + k, z = 1 + (on.includes(id) ? .16 : 0) + (hop[id] || 0) * .34, w = clamp(intro * 2.4 - .8 - (r + k) * .05); if (z === 1 && w >= 1) g.fillText(h, x, y + 2); else if (w > 0) { g.save(); g.translate(x, y + 2 - (hop[id] || 0) * 10); g.scale(z * Math.max(.01, back(w)), z * Math.max(.01, back(w))); g.fillText(h, 0, 0); g.restore() } }));
+    if (demo && intro >= 1) { const [x0, y0] = mid(demo.a), [x1, y1] = mid(demo.b), k = ease(clamp((q - .2) / .44)), d = clamp(q < .5 ? (q - .06) / .1 : (.82 - q) / .1); g.save(); g.globalAlpha = live * clamp(Math.min(q / .06, (1 - q) / .1)); hand(lerp(x0, x1, k), lerp(y0, y1, k) + 6, d, INK); g.restore() } }
+  g.globalAlpha = clamp(intro * 3) * show; tab(); g.restore() }
+const hinting = () => !sel && (doneN() ? idle > 5.5 : idle > 2.4 || !touched);
+function tab() { const c = L.card, on = sel && sel.n > 0, s = on ? Array.from({ length: sel.n + 1 }, (_, i) => C.grid[sel.a[0] + YON[sel.d][0] * i][sel.a[1] + YON[sel.d][1] * i]).join(' ') : doneN() ? TXT.list + '  ' + doneN() + '/' + goal() : TXT.first + words[0].w, size = on ? 36 : 28; g.font = '900 ' + size + 'px ' + FONT; const w = g.measureText(s).width + 56, h = on ? 62 : 52, x = L.tabX; g.fillStyle = dark(LEAF, .35); rr(x - w / 2, c.y - h / 2 + 5, w, h, h / 2); g.fill(); g.fillStyle = LEAF; rr(x - w / 2, c.y - h / 2, w, h, h / 2); g.fill(); g.fillStyle = 'rgba(255,255,255,.2)'; rr(x - w / 2 + 14, c.y - h / 2 + 5, w - 28, h * .26, h * .13); g.fill(); text(s, x, c.y + 2, size, '#fff') }
+function chips(t) { const next = words.find(w => !w.done); words.forEach((w, i) => { const q = L.chip[i], cx = q.x + q.w / 2, cy = q.y + q.h / 2, pulse = w === next && hinting() && mode === 'play' ? .5 + .5 * Math.sin(t * 5) : 0; g.save(); g.translate(cx, cy); const z = 1 + (w.done ? Math.sin(clamp(w.hop / .4) * 3.14) * .1 : pulse * .03); g.scale(z, z); g.fillStyle = w.done ? TINT[w.w][0] : mix('#f3edf4', '#d9f0c9', pulse); rr(-q.w / 2, -q.h / 2, q.w, q.h, q.h / 2); g.fill(); if (pulse) { g.strokeStyle = 'rgba(60,154,95,' + (.35 + .5 * pulse) + ')'; g.lineWidth = 3; g.stroke() }
+    const ic = q.w > 150 ? 38 : 0, size = fit(w.w, q.h * .5, q.w - ic - 30); g.font = '900 ' + size + 'px ' + FONT; const tw = g.measureText(w.w).width, x0 = -(tw + (ic ? ic + 8 : 0)) / 2; if (ic) { if (w.done) stamp(FL[w.w], x0 + ic / 2 - 2, 0, .27 * (1 + .25 * Math.sin(clamp(w.hop / .5) * 3.14))); else { g.fillStyle = '#d5c9dc'; g.save(); g.translate(x0 + ic / 2 - 2, 0); ring(g, 5, 0, () => { el(0, -9, 6.4, 7.6); g.fill() }); g.fillStyle = '#f3edf4'; el(0, 0, 4.4, 4.4); g.fill(); g.restore() } }
+    const tx = x0 + (ic ? ic + 8 : 0); text(w.w, tx, 2, size, w.done ? mix(INK, TINT[w.w][0], .3) : INK, null, 0, 'left'); if (w.done) { g.strokeStyle = INK; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(tx - 5, 2); g.lineTo(tx - 5 + (tw + 10) * clamp(w.hop / .3), 1); g.stroke() } g.restore() }) }
+function endcard(t) { const k = clamp(fin * 2 - 1); if (!k) return; const c = L.card, x = c.x + c.w / 2, y = c.y + c.h / 2 + 22, z = Math.max(0, back(k)), a = early ? TXT.more : TXT.win, b = early ? TXT.moreSub : TXT.winSub, m = c.w - 70; g.save(); g.globalAlpha = Math.min(1, k * 2); g.translate(x, y); g.scale(.86 + .14 * z, .86 + .14 * z);
+  if (C.logo) { g.strokeStyle = '#cdbfd6'; g.lineWidth = 3.5; g.setLineDash([13, 10]); rr(-140, -304, 280, 78, 22); g.stroke(); g.setLineDash([]); text(C.logo, 0, -264, 26, SOFT) }
+  words.forEach((w, i) => { const u = Math.max(0, back(clamp(fin * 5 - 2.6 - i * .32))), px = (i - (words.length - 1) / 2) * Math.min(112, (m + 20) / words.length); g.fillStyle = w.done ? mix(TINT[w.w][0], PAPER, .55) : '#f1ebf3'; el(px, -156, 48 * u, 48 * u); g.fill(); if (w.done) stamp(FL[w.w], px, -156 + (w.w === 'TULIP' ? 2 : 0), .47 * u, Math.sin(t * 1.4 + i) * .06); else { g.fillStyle = '#d5c9dc'; g.save(); g.translate(px, -156); g.scale(u * 2, u * 2); ring(g, 5, 0, () => { el(0, -9, 6.4, 7.6); g.fill() }); g.restore() } });
+  text(a, 0, -46, fit(a, 90, m), '#2f8451'); text(b, 0, 24, fit(b, 35, m), SOFT); button(TXT.cta, 0, 134, Math.min(470, m), 126, t, CTA, 1); text(TXT.again, 0, 244, 33, SOFT); const w = g.measureText(TXT.again).width; g.fillStyle = SOFT; g.fillRect(-w / 2, 265, w, 3); g.restore(); hit.cta = [x, y + 134, 470, 150]; hit.again = [x, y + 248, 320, 84] }
+
+/* ---------- kare ---------- */
+function ciz(t, dt) { clock += dt; idle += dt; jig = Math.max(0, jig - dt * 1.6); if (mode === 'play' && touched && (played += dt) > C.maxSec && !fly.length) finish(false); if (C.pill && doneN()) pillK = Math.min(1, pillK + dt * 2.6);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(view, 0, 0); view2d(); const x0 = -OX / S, wide = vw / S + 360; for (const [a, y, z, v] of [[60, .2, 1.1, 7], [420, .4, .8, 5], [760, .13, .95, 6], [1180, .33, 1.05, 6.5]]) cloud(x0 + (a + t * v) % wide - 170, L.sill * y + 20, z);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(room, 0, 0); view2d(); plant(t);
+  const z = zoom(), fy = L.sill - 300 * z; butterfly(L.px + Math.cos(t * .55) * 215 * z, fy + Math.sin(t * 1.1) * 60 * z, .92 * z, t, '#7fb4ff'); if (fin > .2) { butterfly(L.px + Math.cos(t * .7 + 2.4) * 250 * z, fy + 70 * z + Math.sin(t * 1.3 + 1) * 70 * z, .8 * z * fin, t + 1, '#ffb44d'); butterfly(L.px + Math.cos(t * .6 + 4.4) * 190 * z, fy - 20 * z + Math.sin(t * .9 + 2) * 50 * z, .7 * z * fin, t + 2, '#ff8fb5') }
+  board(t, dt); endcard(t);
+  for (const f of fly) { const s = 1 + Math.sin(f.k * 3.14) * .5; if (Math.random() < dt * 26) puff(f.x, f.y, 1, [lite(f.col === '#ffffff' ? '#a9def6' : f.col, .35)], { sp: 26, up: 0, r: 5, g: 40, k: 2.4 }); g.save(); g.translate(f.x, f.y); g.rotate(f.rot + f.k * 5); g.scale(s, s); g.fillStyle = f.col; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 13); g.bezierCurveTo(-15, 4, -13, -14, 0, -15); g.bezierCurveTo(13, -14, 15, 4, 0, 13); g.stroke(); g.fill(); g.restore() }
+  stepParts(dt); heading(t);
+  for (const p of pops.slice()) { p.t += dt * .95; if (p.t > 1) { pops.splice(pops.indexOf(p), 1); continue } const k = p.t < .2 ? back(p.t / .2) : 1; g.save(); g.globalAlpha = p.t > .75 ? (1 - p.t) * 4 : 1; g.translate(L.px, L.sill - 46 * L.pk - p.t * 26); g.scale(k, k); text(p.s, 0, 0, clamp(68 * L.pk, 46, 72), '#fff', INK, .2); g.restore() } }
+function heading(t) { const a = 1 - clamp(fin * 3), e = L.land ? 0 : ease(pillK); if (a <= 0) return; g.save(); g.globalAlpha = a; const z = lerp(fit(TXT.hook, L.land ? 62 : 76, L.hookW), fit(TXT.hook, 76, 478), e); g.font = '900 ' + z + 'px ' + FONT; const w = g.measureText(TXT.hook).width; text(TXT.hook, lerp(L.hookX, 30 + w / 2, e), L.hookY, z, '#fff', INK, .2);
+  if (pillK > 0) { const q = Math.max(0, back(pillK)), [x, y] = L.pill; g.save(); g.translate(x, y); g.scale(q, q); button(TXT.pill, 0, 0, 168, 70, t, CTA); g.restore(); hit.pill = [x, y, 178, 92] } g.restore() }
+function yerlestir() { const R = C.grid.length, K = C.grid[0].length, n = C.words.length; L = { land: vw > vh * 1.15, chip: [] };
+  if (L.land) { const kare = vw < vh * 1.7; S = Math.min(vh / (kare ? 800 : 720), vw / (kare ? 1230 : 1282)); OX = OY = 0; const LW = vw / S, LH = vh / S, cell = 85, w = kare ? K * cell + 60 : 24 + 178 + 18 + K * cell + 26, h = R * cell + (kare ? 126 : 50); L.cell = cell; L.card = { x: LW - w - clamp((LW - 1282) * .2 + 26, 26, 70), y: (LH - h) / 2 + 16, w, h }; const c = L.card; L.gx = kare ? c.x + 30 : c.x + w - 26 - K * cell; L.gy = c.y + h - 22 - R * cell; L.tabX = c.x + w / 2;
+    if (kare) { const gap = 10, cw = (w - 40 - (n - 1) * gap) / n; for (let i = 0; i < n; i++) L.chip.push({ x: c.x + 20 + i * (cw + gap), y: c.y + 40, w: cw, h: 54 }) } else { const ch = 66, gap = 16, y0 = c.y + (h - n * ch - (n - 1) * gap) / 2 + 6; for (let i = 0; i < n; i++) L.chip.push({ x: c.x + 22, y: y0 + i * (ch + gap), w: 178, h: ch }) }
+    L.px = c.x / 2 + 2; L.sill = LH - 132; L.hookX = L.px; L.hookY = 66; L.hookW = c.x - 44; L.pk = Math.min(1.3, (L.sill - 134) / 446, (c.x - 30) / 470); L.pe = Math.min(L.pk * 1.1, L.px / 278); L.pill = [L.px, LH - 44] }
+  else { S = Math.min(vw / 720, vh / 1200); OX = (vw - 720 * S) / 2; OY = 0; const LH = vh / S, tall = LH > 1370, rows = tall ? 2 : 1, ch = tall ? 58 : 52, cell = Math.min(90, (LH * .505) / R), pad = 24, w = 672, h = 40 + rows * ch + (rows - 1) * 12 + 14 + R * cell + 20; L.cell = cell; L.card = { x: 24, y: LH - h - (tall ? 34 : 18), w, h }; const c = L.card; L.tabX = 360; let i = 0; for (let r = 0; r < rows; r++) { const m = rows === 1 ? n : r ? n - Math.ceil(n / 2) : Math.ceil(n / 2), gap = 12, cw = Math.min(204, (w - pad * 2 - (m - 1) * gap) / m), x0 = 360 - (m * cw + (m - 1) * gap) / 2; for (let j = 0; j < m; j++, i++) L.chip.push({ x: x0 + j * (cw + gap), y: c.y + 40 + r * (ch + 12), w: cw, h: ch }) }
+    L.gx = 360 - K * cell / 2; L.gy = c.y + h - 20 - R * cell; L.px = 360; L.sill = c.y - 66; L.hookX = 360; L.hookY = tall ? 122 : 66; L.hookW = 640; L.pk = Math.min(1.16, (L.sill - L.hookY - 62) / 446); L.pe = L.pk * 1.1; L.pill = [612, L.hookY] }
+  paint() }
+reset(); basla();
+window.__t = { get s() { return { mode, done: doneN(), fin, sel: sel && { ...sel }, anchor, touched, pill: pillK, busy: anims.length, words: words.map(w => ({ w: w.w, a: w.a, b: w.b, done: w.done, grow: w.grow })) } }, mid: p => { const [x, y] = mid(p); return [OX + x * S, OY + y * S] }, hit: n => hit[n] && [OX + hit[n][0] * S, OY + hit[n][1] * S], get L() { return { ...L, S, OX, OY } } };
+}
+</script>
+</body>
+</html>
